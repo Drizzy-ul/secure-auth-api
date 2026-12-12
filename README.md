@@ -4,11 +4,12 @@
 
 ### Enterprise-Grade Authentication & Authorization Engine with MFA, RBAC & OWASP Top 10 Hardening
 
+[![Live API Docs](https://img.shields.io/badge/Live%20API%20Docs-Render-46E3B7.svg?logo=render&logoColor=white)](https://secure-auth-api-r4ro.onrender.com/api/v1/docs)
 [![CI Status](https://github.com/Drizzy-ul/secure-auth-api/actions/workflows/ci.yml/badge.svg)](https://github.com/Drizzy-ul/secure-auth-api/actions)
 [![Python Version](https://img.shields.io/badge/python-3.10%2B-blue.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688.svg?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)
-[![Docker](https://img.shields.io/badge/Docker-Ready-2496ED.svg?logo=docker&logoColor=white)](https://github.com/Drizzy-ul/secure-auth-api)](https://opensource.org/licenses/MIT)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
+[![Docker](https://img.shields.io/badge/Docker-Ready-2496ED.svg?logo=docker&logoColor=white)](https://github.com/Drizzy-ul/secure-auth-api)
 [![OWASP Top 10](https://img.shields.io/badge/OWASP-Top%2010%20Compliant-orange.svg)](https://owasp.org/www-project-top-ten/)
 [![Security: RBAC + MFA](https://img.shields.io/badge/Security-RBAC%20%7C%20TOTP%20MFA-red.svg)](#key-security-features)
 
@@ -17,6 +18,16 @@
 </p>
 
 </div>
+
+---
+
+## Live Deployment
+
+- **Interactive API Docs (Swagger):** https://secure-auth-api-r4ro.onrender.com/api/v1/docs
+- **ReDoc Reference:** https://secure-auth-api-r4ro.onrender.com/api/v1/redoc
+- **Health Check:** https://secure-auth-api-r4ro.onrender.com/health
+
+> *Note: Hosted on Render's free tier — if the service has been idle, the first request may take ~30 seconds to wake.*
 
 ---
 
