@@ -1,6 +1,6 @@
 <div align="center">
 
-# ðŸ” SecureAuth Backend API
+# 🔒 SecureAuth Backend API
 
 ### Enterprise-Grade Authentication & Authorization Engine with MFA, RBAC & OWASP Top 10 Hardening
 
@@ -33,26 +33,32 @@
 
 ## Key Security Features
 
-- **Password Security**: Password complexity enforcement (NIST guidelines) and bcrypt hashing with work factor 12.
+- **Password Security**:
+  - NIST/Security+ password complexity enforcement with DoS-resistant length caps (`8..128` chars).
+  - SHA-256 pre-hashing + `bcrypt` (work factor 12) preserving full entropy up to 128 characters without 72-byte truncation.
+  - Constant-time dummy bcrypt verification on non-existent accounts to block timing-based email enumeration.
+  - Account brute-force lockout after consecutive failed login attempts (`423 Locked`).
 - **Multi-Factor Authentication (MFA)**:
-  - RFC 6238 TOTP authenticator app integration (Google Authenticator, Microsoft Authenticator, 1Password, Authy).
+  - RFC 6238 TOTP authenticator app integration (Google Authenticator, Microsoft Authenticator, 1Password, Authy) with same-window OTP replay protection (§5.2).
+  - Staged `mfa_pending_secret` onboarding preventing unverified overwrite of active MFA secrets.
   - Scalable vector SVG and base64 PNG QR code generation.
-  - 10 single-use emergency recovery backup codes (stored hashed in database).
-  - Two-step authentication handshake with restricted `mfa_pending` challenge token.
+  - 10 unique single-use emergency recovery backup codes stored as bcrypt hashes.
+  - Stateful, single-use `mfa_pending` challenge tokens with strict per-challenge attempt caps.
 - **Role-Based Access Control (RBAC)**:
   - Granular permissions mapped to roles (`USER`, `MODERATOR`, `ADMIN`, `SUPERADMIN`) following the Principle of Least Privilege.
-  - Declarative route guards (`RequirePermission`, `RequireRole`).
-  - Hierarchical role escalation protection (Admins cannot grant roles equal to or higher than their own).
+  - Declarative route guards (`RequirePermission`, `RequireRole`) and BOLA/IDOR ownership validation.
+  - Hierarchical role escalation and self-demotion protection.
 - **Cryptographic Tokens & Session Security**:
-  - Short-lived signed PyJWT Access Tokens (15 mins).
-  - Single-use Refresh Token Rotation with SHA-256 database hashing.
-  - Automatic **Family Revocation** upon refresh token reuse detection (replay attack defense).
-- **Rate-Limiting**: Per-IP and per-endpoint sliding rate limiting via SlowAPI to prevent brute-force attacks.
+  - Short-lived signed PyJWT Access Tokens (15 mins) bound to monotonic `token_version` for instant revocation on password change, role modification, account deactivation, or global logout.
+  - Atomic single-use Refresh Token Rotation with constant-time SHA-256 database hash verification.
+  - Automatic **Family Revocation** upon refresh token reuse or concurrent replay detection.
+- **Rate-Limiting**: True sliding-window (`moving-window`) per-IP and per-endpoint rate limiting via SlowAPI with anti-spoofing `X-Forwarded-For` trust controls.
 - **OWASP Top 10 Protections**:
-  - **A01: Broken Access Control**: Strict contextual authorization dependencies, ownership checks, token claim validation.
-  - **A03: Injection**: 100% Parameterized queries via SQLAlchemy ORM; strict Pydantic v2 schemas.
-  - **A05: Security Misconfiguration**: Automated response headers (HSTS, CSP, X-Frame-Options: DENY, X-Content-Type-Options: nosniff, Cache-Control).
-  - **A09: Security Logging**: Immutable database audit log capturing authentication events, role changes, and anomalies.
+  - **A01: Broken Access Control**: Contextual authorization dependencies, ownership checks, token claim & version validation.
+  - **A02: Cryptographic Failures**: Fail-closed production secret key validation, SHA-256 + bcrypt hashing, constant-time digest comparisons.
+  - **A03: Injection**: 100% Parameterized queries via SQLAlchemy ORM; strict Pydantic v2 input bounds and HTML escaping.
+  - **A05: Security Misconfiguration**: Hardened HTTP response headers (`HSTS`, `CSP`, `Permissions-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`) and safe CORS credential rules.
+  - **A09: Security Logging**: Immutable database audit log capturing authentication events, lockouts, MFA lifecycle, role/status changes, and replay anomalies.
 
 ---
 
@@ -62,9 +68,9 @@
 - **Framework**: FastAPI (Pydantic v2, Starlette)
 - **Database**: PostgreSQL (via `asyncpg`) for production; automatic SQLite Async (`aiosqlite`) fallback for local dev & testing
 - **ORM**: SQLAlchemy 2.0 (Async Engine)
-- **Tokens & Crypto**: PyJWT, bcrypt, hashlib
-- **MFA**: PyOTP, qrcode
-- **Rate Limiting**: SlowAPI / Limits
+- **Tokens & Crypto**: PyJWT, bcrypt, hashlib, hmac
+- **MFA**: PyOTP, qrcode, Pillow
+- **Rate Limiting**: SlowAPI / Limits (`moving-window`)
 - **Testing**: Pytest, Pytest-Asyncio, HTTPX
 
 ---
@@ -73,55 +79,56 @@
 
 ```text
 secure_auth_api/
-â”œâ”€â”€ .env.example                         # Environment configuration template
-â”œâ”€â”€ README.md                            # Documentation & security specs
-â”œâ”€â”€ requirements.txt                     # Project dependencies
-â”œâ”€â”€ app/
-â”‚   â”œâ”€â”€ main.py                          # FastAPI app entry point & middleware
-â”‚   â”œâ”€â”€ config.py                        # Pydantic BaseSettings
-â”‚   â”œâ”€â”€ core/
-â”‚   â”‚   â”œâ”€â”€ security.py                  # Cryptography, bcrypt, PyJWT token handlers
-â”‚   â”‚   â”œâ”€â”€ mfa.py                       # PyOTP TOTP, QR codes & backup codes
-â”‚   â”‚   â”œâ”€â”€ rbac.py                      # Roles, permissions & policy matrix
-â”‚   â”‚   â””â”€â”€ rate_limit.py                # SlowAPI limiter setup
-â”‚   â”œâ”€â”€ db/
-â”‚   â”‚   â”œâ”€â”€ session.py                   # Async engine & session dependency
-â”‚   â”‚   â””â”€â”€ base.py                      # SQLAlchemy Base & timestamp mixins
-â”‚   â”œâ”€â”€ models/
-â”‚   â”‚   â”œâ”€â”€ user.py                      # User model with MFA & role attributes
-â”‚   â”‚   â”œâ”€â”€ token.py                     # Refresh token rotation entity
-â”‚   â”‚   â””â”€â”€ audit_log.py                 # Security audit trail model
-â”‚   â”œâ”€â”€ schemas/
-â”‚   â”‚   â”œâ”€â”€ auth.py                      # Login, Register, Token & MFA challenge DTOs
-â”‚   â”‚   â”œâ”€â”€ user.py                      # Profile & role DTOs
-â”‚   â”‚   â”œâ”€â”€ mfa.py                       # MFA setup, enable, disable DTOs
-â”‚   â”‚   â””â”€â”€ audit.py                     # Audit log query DTOs
-â”‚   â”œâ”€â”€ services/
-â”‚   â”‚   â”œâ”€â”€ auth_service.py              # Auth business logic, token rotation, replay defense
-â”‚   â”‚   â”œâ”€â”€ mfa_service.py               # MFA orchestration & backup recovery
-â”‚   â”‚   â”œâ”€â”€ user_service.py              # User management & role hierarchy
-â”‚   â”‚   â””â”€â”€ audit_service.py             # Event recording service
-â”‚   â””â”€â”€ api/
-â”‚       â”œâ”€â”€ deps.py                      # FastAPI security dependencies & RBAC guards
-â”‚       â””â”€â”€ v1/
-â”‚           â”œâ”€â”€ api.py                   # Router aggregator
-â”‚           â””â”€â”€ endpoints/
-â”‚               â”œâ”€â”€ auth.py              # Authentication endpoints
-â”‚               â”œâ”€â”€ mfa.py               # MFA management endpoints
-â”‚               â”œâ”€â”€ users.py             # User profile endpoints
-â”‚               â””â”€â”€ admin.py             # Security & audit log endpoints
-â””â”€â”€ tests/
-    â”œâ”€â”€ conftest.py                      # Async test database fixtures
-    â”œâ”€â”€ test_auth.py                     # Auth & token rotation tests
-    â”œâ”€â”€ test_mfa.py                      # 2FA & recovery code tests
-    â”œâ”€â”€ test_rbac.py                     # RBAC authorization tests
-    â””â”€â”€ test_security.py                 # Security hardening tests
+├── .env.example                         # Environment configuration template
+├── Dockerfile                           # Multi-stage hardened non-root container image
+├── docker-compose.yml                   # Local FastAPI + PostgreSQL stack
+├── README.md                            # Documentation & security specs
+├── requirements.txt                     # Project dependencies
+├── app/
+│   ├── main.py                          # FastAPI app entry point & security middleware
+│   ├── config.py                        # Pydantic BaseSettings & fail-closed validation
+│   ├── core/
+│   │   ├── security.py                  # Cryptography, SHA-256+bcrypt, PyJWT token handlers
+│   │   ├── mfa.py                       # PyOTP TOTP, timestep replay checks, QR & backup codes
+│   │   ├── rbac.py                      # Roles, permissions & policy matrix
+│   │   └── rate_limit.py                # SlowAPI sliding-window limiter & IP resolution
+│   ├── db/
+│   │   ├── session.py                   # Async engine, FK pragmas & session dependency
+│   │   └── base.py                      # SQLAlchemy Base & timestamp mixins
+│   ├── models/
+│   │   ├── user.py                      # User model with MFA, lockout & token_version
+│   │   ├── token.py                     # RefreshToken & single-use MFAChallenge entities
+│   │   └── audit_log.py                 # Security audit trail model
+│   ├── schemas/
+│   │   ├── auth.py                      # Login, Register, Token & MFA challenge DTOs
+│   │   ├── user.py                      # Profile, status & role DTOs
+│   │   ├── mfa.py                       # MFA setup, enable, disable DTOs
+│   │   └── audit.py                     # Audit log query DTOs
+│   ├── services/
+│   │   ├── auth_service.py              # Auth logic, lockout, atomic rotation & replay defense
+│   │   ├── mfa_service.py               # Staged MFA orchestration & backup recovery
+│   │   ├── user_service.py              # User management, status, deletion & role hierarchy
+│   │   └── audit_service.py             # Event recording service
+│   └── api/
+│       ├── deps.py                      # FastAPI HTTPBearer auth & RBAC guards
+│       └── v1/
+│           ├── api.py                   # Router aggregator
+│           └── endpoints/
+│               ├── auth.py              # Authentication & session revocation endpoints
+│               ├── mfa.py               # MFA management endpoints
+│               ├── users.py             # User profile & administration endpoints
+│               └── admin.py             # Security & audit log endpoints
+└── tests/
+    ├── conftest.py                      # Async test database fixtures
+    ├── test_auth.py                     # Auth, lockout, password length & token rotation tests
+    ├── test_mfa.py                      # 2FA, challenge single-use, TOTP replay & backup tests
+    ├── test_rbac.py                     # RBAC permissions, status, deletion & escalation tests
+    └── test_security.py                 # JWT tampering, rate limiting, IP spoofing & header tests
 ```
 
 ---
 
 ## Quick Start
-
 
 ### 🐳 Run with Docker & Docker Compose
 
@@ -140,7 +147,7 @@ curl http://localhost:8000/health
 
 API docs will be available immediately at `http://localhost:8000/api/v1/docs`.
 
-### 1. Installation
+### 1. Local Installation
 
 ```bash
 # Clone or navigate to the directory
@@ -188,15 +195,16 @@ python -m pytest tests/ -v
 |---|---|---|---|
 | `POST` | `/register` | Register new user account | 5/min |
 | `POST` | `/login` | Authenticate credentials (returns tokens or MFA challenge) | 5/min |
-| `POST` | `/login/mfa` | Complete MFA login challenge using TOTP or backup code | 5/min |
-| `POST` | `/refresh` | Rotate single-use refresh token | 100/min |
+| `POST` | `/login/mfa` | Complete single-use MFA login challenge using TOTP or backup code | 5/min |
+| `POST` | `/refresh` | Atomically rotate single-use refresh token | 100/min |
 | `POST` | `/logout` | Revoke active refresh token session | 100/min |
+| `POST` | `/logout-all` | Revoke all refresh tokens & invalidate active access tokens across devices | 10/min |
 
 ### Multi-Factor Authentication (`/api/v1/mfa`)
 
 | Method | Endpoint | Description | Permission |
 |---|---|---|---|
-| `POST` | `/setup` | Generate TOTP secret & QR codes | `mfa:manage_self` |
+| `POST` | `/setup` | Generate staged TOTP secret & QR codes | `mfa:manage_self` |
 | `POST` | `/enable` | Confirm initial TOTP & receive 10 emergency backup codes | `mfa:manage_self` |
 | `POST` | `/disable` | Deactivate MFA with valid code | `mfa:manage_self` |
 | `POST` | `/backup-codes/regenerate` | Regenerate new set of 10 recovery codes | `mfa:manage_self` |
@@ -205,12 +213,14 @@ python -m pytest tests/ -v
 
 | Method | Endpoint | Description | Permission |
 |---|---|---|---|
-| `GET` | `/me` | Get current user profile | Authenticated |
-| `PATCH` | `/me` | Update current user profile | Authenticated |
-| `POST` | `/me/change-password` | Change password & invalidate existing sessions | Authenticated |
-| `GET` | `/` | List all users (Paginated) | `user:read_all` |
-| `GET` | `/{user_id}` | Get user by ID | Own profile OR `user:read_all` |
+| `GET` | `/me` | Get current user profile | `user:read_self` |
+| `PATCH` | `/me` | Update current user profile | `user:update_self` |
+| `POST` | `/me/change-password` | Change password & immediately invalidate all sessions (5/min) | `user:update_self` |
+| `GET` | `/` | List all users (Bounded pagination) | `user:read_all` |
+| `GET` | `/{user_id}` | Get user by ID | Own profile (`user:read_self`) OR `user:read_all` |
 | `PATCH` | `/{user_id}/role` | Modify user role (Least Privilege enforced) | `user:change_role` |
+| `PATCH` | `/{user_id}/status` | Activate or deactivate user account | `user:write_all` |
+| `DELETE` | `/{user_id}` | Permanently delete user account | `user:delete` |
 
 ### Administration & Audit (`/api/v1/admin`)
 

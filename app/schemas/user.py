@@ -1,8 +1,8 @@
-"""User profile and role update schemas."""
+"""User profile, status, and role update schemas."""
 
 from datetime import datetime
 from typing import Optional
-from pydantic import BaseModel, ConfigDict, EmailStr
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.core.rbac import Role
 
@@ -25,9 +25,22 @@ class UserRead(BaseModel):
 
 class UserUpdate(BaseModel):
     """User profile self-modification request."""
-    full_name: Optional[str] = None
+    full_name: Optional[str] = Field(default=None, max_length=255)
+
+    @field_validator("full_name")
+    @classmethod
+    def clean_full_name(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        stripped = v.strip()
+        return stripped or None
 
 
 class UserRoleUpdate(BaseModel):
     """Administrative user role modification request."""
     role: Role
+
+
+class UserStatusUpdate(BaseModel):
+    """Administrative user activation / deactivation request."""
+    is_active: bool

@@ -1,45 +1,53 @@
 """FastAPI authentication, authorization, and client dependencies."""
 
-from typing import Tuple
+from typing import Optional, Tuple
 from fastapi import Depends, HTTPException, Request, status
-from fastapi.security import OAuth2PasswordBearer
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import settings
 from app.core.rate_limit import get_client_ip
 from app.core.rbac import Permission, Role, has_permission, is_role_at_least
 from app.core.security import TOKEN_TYPE_ACCESS, decode_token
 from app.db.session import get_db
 from app.models.user import User
 
-oauth2_scheme = OAuth2PasswordBearer(
-    tokenUrl=f"{settings.API_V1_STR}/auth/login",
-    auto_error=True,
+bearer_scheme = HTTPBearer(
+    scheme_name="BearerAuth",
+    description="Paste your JWT Access Token obtained from /api/v1/auth/login or /api/v1/auth/login/mfa.",
+    auto_error=False,
 )
 
 
 def get_client_info(request: Request) -> Tuple[str, str]:
-    """Extract client IP and User-Agent header for security audit logging."""
+    """Extract validated client IP and User-Agent header for security audit logging."""
     ip_address = get_client_ip(request)
     user_agent = request.headers.get("User-Agent", "Unknown")[:255]
     return ip_address, user_agent
 
 
 async def get_current_user(
-    token: str = Depends(oauth2_scheme),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
     db: AsyncSession = Depends(get_db),
 ) -> User:
-    """Validate bearer access token and retrieve current authenticated user."""
+    """Validate bearer access token, token_version binding, and retrieve current user."""
+    if credentials is None or credentials.scheme.lower() != "bearer" or not credentials.credentials:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials.",
         headers={"WWW-Authenticate": "Bearer"},
     )
     try:
-        payload = decode_token(token, expected_type=TOKEN_TYPE_ACCESS)
-        user_id: str = payload.get("sub")
-        if user_id is None:
+        payload = decode_token(credentials.credentials, expected_type=TOKEN_TYPE_ACCESS)
+        user_id: Optional[str] = payload.get("sub")
+        token_tv: int = payload.get("tv", 0)
+        if not user_id:
             raise credentials_exception
     except ValueError as e:
         raise HTTPException(
@@ -52,6 +60,14 @@ async def get_current_user(
     user = result.scalar_one_or_none()
     if user is None:
         raise credentials_exception
+
+    if user.token_version != token_tv:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token has been revoked or superseded. Please log in again.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
     return user
 
 

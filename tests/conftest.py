@@ -14,10 +14,11 @@ from app.core.rate_limit import limiter
 from app.core.rbac import Role
 from app.core.security import hash_password
 from app.db.base import Base
+from app.db.session import configure_sqlite_foreign_keys
 from app.main import app
 from app.models.user import User
 
-# Disable rate limiter during pytest execution
+# Disable rate limiter by default during functional tests (explicitly enabled in rate-limit tests)
 limiter.enabled = False
 
 TEST_DB_FILE = "./test_secure_auth.db"
@@ -29,6 +30,7 @@ test_engine = create_async_engine(
     poolclass=NullPool,
     future=True,
 )
+configure_sqlite_foreign_keys(test_engine)
 
 TestingSessionLocal = async_sessionmaker(
     bind=test_engine,
@@ -42,6 +44,17 @@ TestingSessionLocal = async_sessionmaker(
 app_db.engine = test_engine
 app_db.AsyncSessionLocal = TestingSessionLocal
 
+
+@pytest.fixture(scope="session", autouse=True)
+def cleanup_test_db_file():
+    """Ensure temporary SQLite database file is removed after test session completes."""
+    yield
+    test_engine.sync_engine.dispose()
+    if os.path.exists(TEST_DB_FILE):
+        try:
+            os.remove(TEST_DB_FILE)
+        except OSError:
+            pass
 
 
 @pytest_asyncio.fixture(autouse=True)
@@ -97,6 +110,22 @@ async def admin_user(db_session: AsyncSession) -> User:
         hashed_password=hash_password("AdminP@ssw0rd!"),
         full_name="Admin User",
         role=Role.ADMIN.value,
+        is_active=True,
+    )
+    db_session.add(user)
+    await db_session.commit()
+    await db_session.refresh(user)
+    return user
+
+
+@pytest_asyncio.fixture
+async def superadmin_user(db_session: AsyncSession) -> User:
+    """Fixture providing an active superadmin user."""
+    user = User(
+        email="superadmin.user@example.com",
+        hashed_password=hash_password("SuperAdminP@ssw0rd!"),
+        full_name="SuperAdmin User",
+        role=Role.SUPERADMIN.value,
         is_active=True,
     )
     db_session.add(user)

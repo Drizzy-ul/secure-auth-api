@@ -1,16 +1,16 @@
 """Authentication request and response schemas."""
 
 from typing import List, Optional, Union
-from pydantic import BaseModel, ConfigDict, EmailStr, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
-from app.core.security import validate_password_strength
+from app.core.security import MAX_PASSWORD_LENGTH, validate_password_strength
 
 
 class UserRegisterRequest(BaseModel):
-    """Registration request payload with password complexity enforcement."""
-    email: EmailStr
-    password: str
-    full_name: Optional[str] = None
+    """Registration request payload with password complexity and length enforcement."""
+    email: EmailStr = Field(..., max_length=255)
+    password: str = Field(..., min_length=8, max_length=MAX_PASSWORD_LENGTH)
+    full_name: Optional[str] = Field(default=None, max_length=255)
 
     @field_validator("password")
     @classmethod
@@ -20,11 +20,19 @@ class UserRegisterRequest(BaseModel):
             raise ValueError(error_msg)
         return v
 
+    @field_validator("full_name")
+    @classmethod
+    def clean_full_name(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        stripped = v.strip()
+        return stripped or None
+
 
 class UserLoginRequest(BaseModel):
-    """Primary credential login request."""
-    email: EmailStr
-    password: str
+    """Primary credential login request with length cap to prevent hashing DoS."""
+    email: EmailStr = Field(..., max_length=255)
+    password: str = Field(..., min_length=1, max_length=MAX_PASSWORD_LENGTH)
 
 
 class TokenResponse(BaseModel):
@@ -48,19 +56,19 @@ class MFAPendingResponse(BaseModel):
 
 class MFALoginRequest(BaseModel):
     """MFA challenge submission request."""
-    mfa_token: str
-    code: str  # 6-digit TOTP code or XXXX-XXXX backup code
+    mfa_token: str = Field(..., min_length=16, max_length=4096)
+    code: str = Field(..., min_length=6, max_length=32)
 
 
 class RefreshTokenRequest(BaseModel):
     """Token refresh request."""
-    refresh_token: str
+    refresh_token: str = Field(..., min_length=16, max_length=4096)
 
 
 class PasswordChangeRequest(BaseModel):
     """Password update request."""
-    current_password: str
-    new_password: str
+    current_password: str = Field(..., min_length=1, max_length=MAX_PASSWORD_LENGTH)
+    new_password: str = Field(..., min_length=8, max_length=MAX_PASSWORD_LENGTH)
 
     @field_validator("new_password")
     @classmethod

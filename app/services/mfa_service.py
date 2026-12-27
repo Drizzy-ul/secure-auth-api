@@ -14,25 +14,48 @@ from app.core.mfa import (
     hash_backup_code,
     verify_backup_code,
     verify_totp_code,
+    verify_totp_code_with_timestep,
 )
 from app.models.user import User
 from app.schemas.mfa import MFASetupResponse
 from app.services.audit_service import log_security_event
 
 
-async def initiate_mfa_setup(db: AsyncSession, user: User) -> MFASetupResponse:
+async def initiate_mfa_setup(
+    db: AsyncSession,
+    user: User,
+    ip_address: Optional[str] = None,
+    user_agent: Optional[str] = None,
+) -> MFASetupResponse:
     """
     Begin the MFA onboarding flow.
-    Generates a new TOTP secret and QR codes without activating MFA until confirmed.
+    Rejects setup if MFA is already active (preventing active secret overwrite without MFA verification).
+    Stages the candidate TOTP secret in mfa_pending_secret until confirmed via /mfa/enable.
     """
-    secret = generate_totp_secret()
-    user.mfa_secret = secret
-    await db.commit()
-    await db.refresh(user)
+    if user.mfa_enabled:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="MFA is already enabled on this account. Disable MFA first before enrolling a new device.",
+        )
 
+    secret = generate_totp_secret()
     uri = get_totp_uri(secret, user.email)
     qr_png = generate_qr_code_png_base64(uri)
     qr_svg = generate_qr_code_svg(uri)
+
+    user.mfa_pending_secret = secret
+    await db.commit()
+    await db.refresh(user)
+
+    await log_security_event(
+        db,
+        event_type="MFA_SETUP_INITIATED",
+        user_id=user.id,
+        user_email=user.email,
+        ip_address=ip_address,
+        user_agent=user_agent,
+        status="SUCCESS",
+    )
 
     return MFASetupResponse(
         secret=secret,
@@ -50,16 +73,23 @@ async def confirm_and_enable_mfa(
     user_agent: Optional[str] = None,
 ) -> List[str]:
     """
-    Verify the initial TOTP code to ensure the user has successfully synced their authenticator.
-    Activates MFA and generates 10 single-use emergency recovery backup codes.
+    Verify the initial TOTP code against mfa_pending_secret to ensure the user synced their authenticator.
+    Promotes the pending secret to active mfa_secret, enables MFA, and generates 10 hashed backup codes.
     """
-    if not user.mfa_secret:
+    if user.mfa_enabled:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="MFA is already enabled on this account.",
+        )
+
+    pending_secret = user.mfa_pending_secret
+    if not pending_secret:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="MFA setup has not been initiated. Call /mfa/setup first.",
         )
 
-    if not verify_totp_code(user.mfa_secret, totp_code):
+    if not verify_totp_code(pending_secret, totp_code):
         await log_security_event(
             db,
             event_type="MFA_ENABLE_FAILED",
@@ -75,12 +105,15 @@ async def confirm_and_enable_mfa(
             detail="Invalid authentication code. Please check the time on your device and try again.",
         )
 
-    # Generate and securely hash backup codes
     raw_backup_codes = generate_backup_codes()
     hashed_codes = [hash_backup_code(code) for code in raw_backup_codes]
 
+    user.mfa_secret = pending_secret
+    user.mfa_pending_secret = None
     user.mfa_enabled = True
+    user.last_totp_timestep = None
     user.backup_codes = hashed_codes
+    flag_modified(user, "backup_codes")
     await db.commit()
     await db.refresh(user)
 
@@ -112,7 +145,7 @@ async def disable_mfa(
             detail="MFA is not currently enabled for this account.",
         )
 
-    is_valid, method = await verify_user_mfa(db, user, code)
+    is_valid, method = await verify_user_mfa(db, user, code, enforce_totp_replay=False, auto_commit=False)
     if not is_valid:
         await log_security_event(
             db,
@@ -131,7 +164,10 @@ async def disable_mfa(
 
     user.mfa_enabled = False
     user.mfa_secret = None
+    user.mfa_pending_secret = None
+    user.last_totp_timestep = None
     user.backup_codes = []
+    flag_modified(user, "backup_codes")
     await db.commit()
     await db.refresh(user)
 
@@ -162,6 +198,16 @@ async def regenerate_backup_codes(
         )
 
     if not verify_totp_code(user.mfa_secret, totp_code):
+        await log_security_event(
+            db,
+            event_type="MFA_BACKUP_CODES_REGENERATE_FAILED",
+            user_id=user.id,
+            user_email=user.email,
+            ip_address=ip_address,
+            user_agent=user_agent,
+            status="FAILURE",
+            details={"reason": "Invalid TOTP code"},
+        )
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid TOTP authentication code.",
@@ -192,28 +238,44 @@ async def verify_user_mfa(
     db: AsyncSession,
     user: User,
     code: str,
+    enforce_totp_replay: bool = False,
+    auto_commit: bool = True,
 ) -> Tuple[bool, str]:
     """
-    Verify an MFA code against user's TOTP secret or backup recovery codes.
-    If a backup code is matched, it is immediately invalidated and removed (single-use).
+    Verify an MFA code against user's active TOTP secret or backup recovery codes.
+    - Requires user.mfa_enabled to be True.
+    - When enforce_totp_replay is True, rejects any TOTP code from an already-used time-step (RFC 6238 §5.2).
+    - If a backup code is matched, it is immediately invalidated and removed (single-use).
     Returns (is_valid, method) where method is 'totp', 'backup_code', or 'none'.
     """
+    if not user.mfa_enabled or not user.mfa_secret:
+        return False, "none"
+
     cleaned_code = code.strip()
 
     # 1. Test TOTP verification
-    if user.mfa_secret and verify_totp_code(user.mfa_secret, cleaned_code):
+    is_totp_valid, matched_timestep = verify_totp_code_with_timestep(
+        secret=user.mfa_secret,
+        code=cleaned_code,
+        last_used_timestep=user.last_totp_timestep if enforce_totp_replay else None,
+    )
+    if is_totp_valid:
+        if enforce_totp_replay and matched_timestep is not None:
+            user.last_totp_timestep = matched_timestep
+            if auto_commit:
+                await db.commit()
         return True, "totp"
 
     # 2. Test Backup Codes
     if user.backup_codes:
         for idx, hashed_code in enumerate(user.backup_codes):
             if verify_backup_code(cleaned_code, hashed_code):
-                # Consume and remove the used backup code
                 updated_backup_codes = list(user.backup_codes)
                 updated_backup_codes.pop(idx)
                 user.backup_codes = updated_backup_codes
                 flag_modified(user, "backup_codes")
-                await db.commit()
+                if auto_commit:
+                    await db.commit()
                 return True, "backup_code"
 
     return False, "none"

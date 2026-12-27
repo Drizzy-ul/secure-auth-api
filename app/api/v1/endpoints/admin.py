@@ -76,15 +76,23 @@ async def get_system_status() -> Dict[str, Any]:
             "refresh_token_expire_days": settings.REFRESH_TOKEN_EXPIRE_DAYS,
             "mfa_token_expire_minutes": settings.MFA_TOKEN_EXPIRE_MINUTES,
         },
+        "brute_force_protection": {
+            "max_failed_login_attempts": settings.MAX_FAILED_LOGIN_ATTEMPTS,
+            "account_lockout_minutes": settings.ACCOUNT_LOCKOUT_MINUTES,
+            "max_mfa_challenge_attempts": settings.MAX_MFA_CHALLENGE_ATTEMPTS,
+        },
         "mfa": {
             "issuer": settings.MFA_ISSUER_NAME,
             "backup_code_count": settings.MFA_BACKUP_CODE_COUNT,
             "totp_standard": "RFC 6238",
         },
         "rate_limiting": {
+            "strategy": "moving-window",
             "default": settings.RATE_LIMIT_DEFAULT,
             "login": settings.RATE_LIMIT_LOGIN,
+            "mfa_login": settings.RATE_LIMIT_MFA_LOGIN,
             "register": settings.RATE_LIMIT_REGISTER,
+            "password_change": settings.RATE_LIMIT_PASSWORD_CHANGE,
             "mfa": settings.RATE_LIMIT_MFA,
         },
     }

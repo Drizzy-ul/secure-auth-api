@@ -10,7 +10,7 @@ from app.schemas.auth import (
     PasswordChangeRequest,
     MFALoginRequest,
 )
-from app.schemas.user import UserRead, UserUpdate, UserRoleUpdate
+from app.schemas.user import UserRead, UserRoleUpdate, UserStatusUpdate, UserUpdate
 from app.schemas.mfa import (
     MFASetupResponse,
     MFAEnableRequest,
@@ -32,6 +32,7 @@ __all__ = [
     "UserRead",
     "UserUpdate",
     "UserRoleUpdate",
+    "UserStatusUpdate",
     "MFASetupResponse",
     "MFAEnableRequest",
     "MFADisableRequest",

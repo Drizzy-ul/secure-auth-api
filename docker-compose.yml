@@ -1,5 +1,3 @@
-version: "3.8"
-
 services:
   app:
     build:
@@ -11,9 +9,10 @@ services:
       - "8000:8000"
     environment:
       - PROJECT_NAME=SecureAuth API
-      - ENVIRONMENT=production
-      - DATABASE_URL=postgresql+asyncpg://postgres:postgres@db:5432/secure_auth_db
-      - SECRET_KEY=${SECRET_KEY:-insecure_change_me_in_production_jwt_secret_key_32chars}
+      - ENVIRONMENT=${ENVIRONMENT:-development}
+      - DEBUG=false
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-secure_auth_db}
+      - SECRET_KEY=${SECRET_KEY:-local-docker-compose-dev-secret-key-min-32-bytes-long!}
       - ACCESS_TOKEN_EXPIRE_MINUTES=15
       - REFRESH_TOKEN_EXPIRE_DAYS=7
     depends_on:
@@ -31,15 +30,15 @@ services:
     container_name: secure-auth-db
     restart: unless-stopped
     environment:
-      - POSTGRES_USER=postgres
-      - POSTGRES_PASSWORD=postgres
-      - POSTGRES_DB=secure_auth_db
+      - POSTGRES_USER=${POSTGRES_USER:-postgres}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-postgres}
+      - POSTGRES_DB=${POSTGRES_DB:-secure_auth_db}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d secure_auth_db"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-secure_auth_db}"]
       interval: 10s
       timeout: 5s
       retries: 5

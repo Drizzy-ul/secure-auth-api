@@ -1,7 +1,7 @@
 """Multi-Factor Authentication (MFA) schemas."""
 
-from typing import List, Optional
-from pydantic import BaseModel
+from typing import List
+from pydantic import BaseModel, Field
 
 
 class MFASetupResponse(BaseModel):
@@ -14,17 +14,17 @@ class MFASetupResponse(BaseModel):
 
 class MFAEnableRequest(BaseModel):
     """Request to verify initial TOTP and formally activate MFA on account."""
-    code: str
+    code: str = Field(..., min_length=6, max_length=32)
 
 
 class MFADisableRequest(BaseModel):
     """Request to deactivate MFA with TOTP verification code or backup code."""
-    code: str
+    code: str = Field(..., min_length=6, max_length=32)
 
 
 class MFAVerifyRequest(BaseModel):
     """Generic TOTP or backup code verification request."""
-    code: str
+    code: str = Field(..., min_length=6, max_length=32)
 
 
 class MFABackupCodesResponse(BaseModel):

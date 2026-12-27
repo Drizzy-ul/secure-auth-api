@@ -1,12 +1,14 @@
 """FastAPI main application entry point with security middleware, headers, and rate limiting."""
 
 from contextlib import asynccontextmanager
+import html
 from typing import AsyncGenerator
 from fastapi import FastAPI, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
+from slowapi.middleware import SlowAPIMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.api.v1.api import api_router
@@ -27,6 +29,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["X-XSS-Protection"] = "1; mode=block"
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=(), payment=()"
         if request.url.path in ("/", f"{settings.API_V1_STR}/docs", f"{settings.API_V1_STR}/redoc"):
             response.headers["Content-Security-Policy"] = (
                 "default-src 'self'; "
@@ -57,26 +60,28 @@ app = FastAPI(
         "hierarchical Role-Based Access Control (Least Privilege), cryptographically signed JWT tokens "
         "with refresh rotation, sliding-window rate limiting, and OWASP compliance defenses."
     ),
-    openapi_url=f"{settings.API_V1_STR}/openapi.json",
-    docs_url=f"{settings.API_V1_STR}/docs",
-    redoc_url=f"{settings.API_V1_STR}/redoc",
+    openapi_url=f"{settings.API_V1_STR}/openapi.json" if settings.ENABLE_DOCS else None,
+    docs_url=f"{settings.API_V1_STR}/docs" if settings.ENABLE_DOCS else None,
+    redoc_url=f"{settings.API_V1_STR}/redoc" if settings.ENABLE_DOCS else None,
     lifespan=lifespan,
 )
 
-# Attach SlowAPI rate limiter
+# Attach SlowAPI rate limiter & global middleware for default route limits
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+app.add_middleware(SlowAPIMiddleware)
 
-# Add Security Headers Middleware
+# Add Security Headers Middleware (wraps SlowAPI so 429 responses also include security headers)
 app.add_middleware(SecurityHeadersMiddleware)
 
-# Add CORS Middleware
+# Add CORS Middleware (never combine wildcard '*' origin with allow_credentials=True)
+_cors_has_wildcard = "*" in settings.CORS_ORIGINS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.CORS_ORIGINS,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=["*"] if _cors_has_wildcard else settings.CORS_ORIGINS,
+    allow_credentials=not _cors_has_wildcard,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Accept", "Origin", "X-Requested-With"],
 )
 
 # Mount API Routers
@@ -92,14 +97,16 @@ async def health_check():
 @app.get("/", tags=["Root"], response_class=HTMLResponse, include_in_schema=False)
 async def root():
     """Serves a clean landing page for the SecureAuth Zero-Trust IAM API."""
-    docs_url = f"{settings.API_V1_STR}/docs"
-    redoc_url = f"{settings.API_V1_STR}/redoc"
+    safe_project = html.escape(settings.PROJECT_NAME)
+    safe_version = html.escape(settings.VERSION)
+    docs_url = html.escape(f"{settings.API_V1_STR}/docs")
+    redoc_url = html.escape(f"{settings.API_V1_STR}/redoc")
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>{settings.PROJECT_NAME} — Zero-Trust IAM &amp; Governance</title>
+  <title>{safe_project} — Zero-Trust IAM &amp; Governance</title>
   <style>
     :root {{
       --bg: #0b1220;
@@ -227,8 +234,8 @@ async def root():
 </head>
 <body>
   <main class="container">
-    <div class="badge"><span class="dot"></span> Operational &bull; v{settings.VERSION}</div>
-    <h1>{settings.PROJECT_NAME}</h1>
+    <div class="badge"><span class="dot"></span> Operational &bull; v{safe_version}</div>
+    <h1>{safe_project}</h1>
     <p class="subtitle">
       Zero-Trust Identity, Access Management &amp; Governance backend built with FastAPI, SQLAlchemy Async,
       and PyJWT — engineered for SOC 2, ISO/IEC 27001, and OWASP Top 10 audit readiness.

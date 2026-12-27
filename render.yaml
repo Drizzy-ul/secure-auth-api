@@ -17,5 +17,7 @@ services:
         generateValue: true
       - key: DATABASE_URL
         value: sqlite+aiosqlite:///./secure_auth.db
+      - key: TRUST_PROXY_HEADERS
+        value: "true"
       - key: CORS_ORIGINS
         value: "*"

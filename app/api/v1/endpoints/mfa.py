@@ -1,6 +1,6 @@
 """Multi-Factor Authentication (MFA) management endpoints."""
 
-from fastapi import APIRouter, Depends, Request, Response, status
+from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import RequirePermission, get_client_info, get_current_active_user
@@ -25,7 +25,7 @@ router = APIRouter(prefix="/mfa", tags=["Multi-Factor Authentication"])
     "/setup",
     response_model=MFASetupResponse,
     summary="Initiate MFA setup",
-    description="Generates a new TOTP secret, provisioning URI, and QR codes for authenticator app enrollment.",
+    description="Generates a staged TOTP secret, provisioning URI, and QR codes for authenticator app enrollment.",
     dependencies=[Depends(RequirePermission(Permission.MFA_MANAGE_SELF))],
 )
 @limiter.limit(settings.RATE_LIMIT_MFA)
@@ -35,7 +35,13 @@ async def mfa_setup(
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_db),
 ) -> MFASetupResponse:
-    return await mfa_service.initiate_mfa_setup(db=db, user=current_user)
+    ip_address, user_agent = get_client_info(request)
+    return await mfa_service.initiate_mfa_setup(
+        db=db,
+        user=current_user,
+        ip_address=ip_address,
+        user_agent=user_agent,
+    )
 
 
 @router.post(
