@@ -109,19 +109,20 @@ async def root():
   <title>{safe_project}: Zero-Trust IAM &amp; Governance</title>
   <style>
     :root {{
-      --bg: #0b1220;
-      --card: #111a2e;
-      --border: #23314d;
-      --text: #e2e8f0;
-      --muted: #94a3b8;
-      --accent: #38bdf8;
-      --accent-dark: #0284c7;
-      --green: #34d399;
+      --bg: #09090b;
+      --card: #111113;
+      --tile: #09090b;
+      --border: #27272a;
+      --border-hover: #3f3f46;
+      --text: #fafafa;
+      --muted: #a1a1aa;
+      --accent: #fafafa;
+      --green: #10b981;
     }}
     * {{ box-sizing: border-box; margin: 0; padding: 0; }}
     body {{
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
-      background: radial-gradient(circle at top right, #162447, var(--bg) 55%);
+      background: var(--bg);
       color: var(--text);
       min-height: 100vh;
       display: flex;
@@ -129,66 +130,67 @@ async def root():
       justify-content: center;
       padding: 2rem 1rem;
       line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
     }}
     .container {{
-      max-width: 820px;
+      max-width: 800px;
       width: 100%;
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 14px;
+      border-radius: 12px;
       padding: 2.25rem;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
     }}
     .badge {{
       display: inline-flex;
       align-items: center;
-      gap: 0.5rem;
-      font-size: 0.78rem;
-      font-weight: 600;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
+      gap: 0.45rem;
+      font-size: 0.75rem;
+      font-weight: 500;
+      letter-spacing: 0.02em;
       color: var(--green);
-      background: rgba(52, 211, 153, 0.1);
-      border: 1px solid rgba(52, 211, 153, 0.3);
-      padding: 0.3rem 0.75rem;
+      background: rgba(16, 185, 129, 0.08);
+      border: 1px solid rgba(16, 185, 129, 0.25);
+      padding: 0.25rem 0.7rem;
       border-radius: 999px;
       margin-bottom: 1rem;
     }}
     .dot {{
-      width: 8px;
-      height: 8px;
+      width: 7px;
+      height: 7px;
       border-radius: 50%;
       background: var(--green);
     }}
     h1 {{
-      font-size: 1.9rem;
+      font-size: 1.75rem;
       font-weight: 700;
-      color: #f8fafc;
+      letter-spacing: -0.025em;
+      color: var(--text);
       margin-bottom: 0.5rem;
     }}
     .subtitle {{
       color: var(--muted);
-      font-size: 0.98rem;
+      font-size: 0.95rem;
       margin-bottom: 1.6rem;
     }}
     .actions {{
       display: flex;
       flex-wrap: wrap;
-      gap: 0.75rem;
-      margin-bottom: 2rem;
+      gap: 0.65rem;
+      margin-bottom: 1.85rem;
     }}
     .btn {{
       display: inline-block;
       text-decoration: none;
-      font-size: 0.9rem;
-      font-weight: 600;
-      padding: 0.65rem 1.2rem;
-      border-radius: 8px;
-      transition: opacity 0.15s ease, border-color 0.15s ease;
+      font-size: 0.875rem;
+      font-weight: 500;
+      padding: 0.6rem 1.1rem;
+      border-radius: 6px;
+      transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
     }}
     .btn-primary {{
       background: var(--accent);
-      color: #082f49;
+      color: #09090b;
+      font-weight: 600;
     }}
     .btn-primary:hover {{ opacity: 0.9; }}
     .btn-secondary {{
@@ -196,26 +198,27 @@ async def root():
       color: var(--text);
       border: 1px solid var(--border);
     }}
-    .btn-secondary:hover {{ border-color: var(--accent); color: var(--accent); }}
+    .btn-secondary:hover {{ border-color: var(--border-hover); background: rgba(255, 255, 255, 0.04); }}
     .grid {{
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 1rem;
-      margin-bottom: 1.8rem;
+      gap: 0.9rem;
+      margin-bottom: 1.75rem;
     }}
     .tile {{
-      background: rgba(15, 23, 42, 0.65);
+      background: var(--tile);
       border: 1px solid var(--border);
-      border-radius: 10px;
+      border-radius: 8px;
       padding: 1rem;
     }}
     .tile h3 {{
-      font-size: 0.88rem;
-      color: var(--accent);
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: var(--text);
       margin-bottom: 0.35rem;
     }}
     .tile p {{
-      font-size: 0.84rem;
+      font-size: 0.83rem;
       color: var(--muted);
     }}
     .footer {{
@@ -228,7 +231,7 @@ async def root():
       font-size: 0.82rem;
       color: var(--muted);
     }}
-    .footer a {{ color: var(--accent); text-decoration: none; }}
+    .footer a {{ color: var(--text); text-decoration: none; }}
     .footer a:hover {{ text-decoration: underline; }}
   </style>
 </head>
