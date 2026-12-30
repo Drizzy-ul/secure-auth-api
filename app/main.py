@@ -106,7 +106,7 @@ async def root():
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>{safe_project} — Zero-Trust IAM &amp; Governance</title>
+  <title>{safe_project}: Zero-Trust IAM &amp; Governance</title>
   <style>
     :root {{
       --bg: #0b1220;
@@ -238,7 +238,7 @@ async def root():
     <h1>{safe_project}</h1>
     <p class="subtitle">
       Zero-Trust Identity, Access Management &amp; Governance backend built with FastAPI, SQLAlchemy Async,
-      and PyJWT — engineered for SOC 2, ISO/IEC 27001, and OWASP Top 10 audit readiness.
+      and PyJWT, engineered for SOC 2, ISO/IEC 27001, and OWASP Top 10 audit readiness.
     </p>
     <div class="actions">
       <a class="btn btn-primary" href="{docs_url}">Open Interactive Swagger Docs</a>
@@ -265,7 +265,7 @@ async def root():
       </div>
     </section>
     <footer class="footer">
-      <span>Built by <strong>Kelvin Amartey Winston</strong> &mdash; Cyber &amp; AI Risk Analyst</span>
+      <span>Built by <strong>Kelvin Amartey Winston</strong>, Cyber &amp; AI Risk Analyst</span>
       <span>
         <a href="https://github.com/Drizzy-ul" target="_blank" rel="noopener">GitHub</a> &bull;
         <a href="https://linkedin.com/in/kelvin-winston" target="_blank" rel="noopener">LinkedIn</a>
