@@ -1,6 +1,8 @@
 """Async database engine, session factory, and FastAPI dependency."""
 
-from typing import AsyncGenerator
+import ssl as ssl_module
+from typing import AsyncGenerator, Tuple
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -13,6 +15,32 @@ from app.config import settings
 from app.db.base import Base
 
 
+def _prepare_async_database_url(raw_url: str) -> Tuple[str, dict]:
+    """Normalize Postgres URLs for asyncpg and translate sslmode query params into connect_args."""
+    if raw_url.startswith("sqlite"):
+        return raw_url, {"check_same_thread": False}
+
+    url = raw_url
+    if url.startswith("postgres://"):
+        url = url.replace("postgres://", "postgresql+asyncpg://", 1)
+    elif url.startswith("postgresql://"):
+        url = url.replace("postgresql://", "postgresql+asyncpg://", 1)
+
+    parts = urlsplit(url)
+    query_params = dict(parse_qsl(parts.query, keep_blank_values=True))
+    sslmode = query_params.pop("sslmode", None)
+    query_params.pop("channel_binding", None)
+
+    connect_args = {}
+    if sslmode and sslmode != "disable":
+        connect_args["ssl"] = ssl_module.create_default_context()
+
+    cleaned_url = urlunsplit(
+        (parts.scheme, parts.netloc, parts.path, urlencode(query_params), parts.fragment)
+    )
+    return cleaned_url, connect_args
+
+
 def configure_sqlite_foreign_keys(target_engine: AsyncEngine) -> None:
     """Enable foreign key enforcement on SQLite connections for CASCADE integrity."""
     if str(target_engine.url).startswith("sqlite"):
@@ -23,16 +51,17 @@ def configure_sqlite_foreign_keys(target_engine: AsyncEngine) -> None:
             cursor.close()
 
 
-connect_args = {}
-if settings.DATABASE_URL.startswith("sqlite"):
-    connect_args = {"check_same_thread": False}
+database_url, connect_args = _prepare_async_database_url(settings.DATABASE_URL)
+engine_kwargs = {
+    "echo": settings.DEBUG and settings.ENVIRONMENT == "development",
+    "future": True,
+    "connect_args": connect_args,
+}
+if not database_url.startswith("sqlite"):
+    engine_kwargs["pool_pre_ping"] = True
+    engine_kwargs["pool_recycle"] = 300
 
-engine: AsyncEngine = create_async_engine(
-    settings.DATABASE_URL,
-    echo=settings.DEBUG and settings.ENVIRONMENT == "development",
-    future=True,
-    connect_args=connect_args,
-)
+engine: AsyncEngine = create_async_engine(database_url, **engine_kwargs)
 configure_sqlite_foreign_keys(engine)
 
 AsyncSessionLocal = async_sessionmaker(
